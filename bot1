@@ -1,0 +1,47 @@
+from telegram import Update
+from telegram.ext import ApplicationBuilder, MessageHandler, filters, ContextTypes
+from multiprocessing import Process, Queue
+import time
+
+# === Función que simula procesamiento ===
+def tareaN(texto, cola):
+    print("Procesando Mensaje...")
+    time.sleep(5)  # Simula trabajo pesado
+    resultado = f"Mensaje Procesado: {texto}"
+    cola.put(resultado)
+
+# === Función que verifica resultados ===
+async def verificacion(update: Update, cola: Queue):
+    while cola.empty():
+        print("Sin solicitudes, esperando...")
+        time.sleep(1)  # Espera un segundo antes de revisar otra vez
+    resultado = cola.get()
+    await update.message.reply_text(resultado)
+
+# === Función principal de respuesta ===
+async def responder(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    mensajeUsuario = update.message.text
+    cola = Queue()
+
+    # Crear proceso paralelo
+    proceso = Process(target=tareaN, args=(mensajeUsuario, cola))
+    proceso.start()
+
+    # Avisar al usuario que está en proceso
+    await update.message.reply_text("Procesando...")
+
+    # Crear tarea asíncrona para verificar resultados
+    context.application.create_task(verificacion(update, cola))
+
+    # Esperar a que el proceso termine
+    proceso.join()
+
+# === Configuración del bot ===
+tokenTelegram = "TU_TOKEN_AQUI"  # Reemplaza con tu token real
+app = ApplicationBuilder().token(tokenTelegram).build()
+
+# Manejar mensajes de texto
+app.add_handler(MessageHandler(filters.TEXT, responder))
+
+print("Bot Iniciado...")
+app.run_polling()
